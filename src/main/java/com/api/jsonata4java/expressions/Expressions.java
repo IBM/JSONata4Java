@@ -179,7 +179,7 @@ public class Expressions implements Serializable {
 		_eval.setRootContext(rootContext);
 
 		try {
-			result = _eval.visitTree(_tree); // was eval.visit();
+			result = visitInFreshFrame();
 		} catch (EvaluateRuntimeException e) {
 			throw new EvaluateException(e.getMessage(), e);
 		}
@@ -229,7 +229,7 @@ public class Expressions implements Serializable {
 		_eval.timeboxExpression(timeoutMS, maxDepth);
 
 		try {
-			result = _eval.visitTree(_tree); // was eval.visit();
+			result = visitInFreshFrame();
 		} catch (EvaluateRuntimeException e) {
 			throw new EvaluateException(e.getMessage(), e);
 		}
@@ -287,6 +287,23 @@ public class Expressions implements Serializable {
 	public synchronized JsonNode evaluateSynced(JsonNode rootContext, long timeoutMS, int maxDepth)
 			throws EvaluateException {
 		return evaluate(rootContext, timeoutMS, maxDepth);
+	}
+
+	/**
+	 * Visit the parsed tree inside a child frame created for this evaluation
+	 * only. Variables and functions the expression itself assigns land in that
+	 * frame and are discarded when the evaluation ends, so they cannot leak into
+	 * (or alter) a later evaluation of this shared object. Bindings the host
+	 * placed in the root environment via {@link #getEnvironment()} remain
+	 * visible through the enclosing-frame lookup.
+	 */
+	private JsonNode visitInFreshFrame() {
+		FrameEnvironment rootEnvironment = _eval.setNewEnvironment();
+		try {
+			return _eval.visitTree(_tree);
+		} finally {
+			_eval.resetOldEnvironment(rootEnvironment);
+		}
 	}
 
 	public FrameEnvironment getEnvironment() {
