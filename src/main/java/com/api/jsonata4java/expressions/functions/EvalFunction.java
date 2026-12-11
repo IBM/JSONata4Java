@@ -23,9 +23,10 @@
 package com.api.jsonata4java.expressions.functions;
 
 import java.io.IOException;
-import com.api.jsonata4java.Expression;
 import com.api.jsonata4java.expressions.EvaluateRuntimeException;
+import com.api.jsonata4java.expressions.Expressions;
 import com.api.jsonata4java.expressions.ExpressionsVisitor;
+import com.api.jsonata4java.expressions.FrameEnvironment;
 import com.api.jsonata4java.expressions.ParseException;
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.Function_callContext;
 import com.api.jsonata4java.expressions.utils.Constants;
@@ -81,8 +82,13 @@ public class EvalFunction extends FunctionBase {
                 // inside the eval'd expression are compiled consistently with
                 // the rest of the enclosing expression (e.g. RE2 instead of the
                 // default java.util.regex).
-                Expression expr = Expression.jsonata(expression, expressionVisitor.getRegexEngine());
-                result = expr.evaluate(context);
+                Expressions parsed = Expressions.parse(expression, expressionVisitor.getRegexEngine());
+                ExpressionsVisitor eval = new ExpressionsVisitor(context, new FrameEnvironment(null),
+                    expressionVisitor.getRegexEngine());
+                // the eval'd expression is part of this evaluation: it must run under
+                // the same timeout and depth limits rather than with none
+                eval.inheritEvaluationLimits(expressionVisitor);
+                result = eval.visit(parsed.getTree());
             } catch (ParseException | IOException e) {
                 throw new EvaluateRuntimeException(ERR_ARG1BADTYPE);
             }
