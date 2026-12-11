@@ -243,8 +243,6 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
         // Cases below come from multi-case test files (arrays of cases), which the
         // loader used to drop except for the last entry. They fail today; remove each
         // one as the underlying issue is fixed.
-        // issue #464 null vs. undefined, and arrays from input data, in = / !=
-        SKIP_CASES("comparison-operators", "deep-equals-5", "deep-equals-15");
         // issue #113 flattening
         SKIP_CASES("flattening", "array-inputs-1", "array-inputs-2", "array-inputs-3");
         // issue #113 flattening
