@@ -136,7 +136,7 @@ public class FormatNumberFunction extends FunctionBase {
 
                     // Check to see if we have an optional options argument and
                     // read it if we do
-                    DecimalFormatSymbols symbols = Constants.DEFAULT_DECIMAL_FORMAT_SYMBOLS;
+                    DecimalFormatSymbols symbols = Constants.defaultDecimalFormatSymbols();
                     if (argCount == 3) {
                         final JsonNode argOptions = FunctionUtils.getValuesListExpression(expressionVisitor, ctx,
                             useContext ? 1 : 2);
@@ -171,7 +171,7 @@ public class FormatNumberFunction extends FunctionBase {
 
     private DecimalFormatSymbols processOptionsArg(JsonNode argOptions) {
         // Create the variable return
-        DecimalFormatSymbols symbols = (DecimalFormatSymbols) Constants.DEFAULT_DECIMAL_FORMAT_SYMBOLS.clone();
+        DecimalFormatSymbols symbols = Constants.defaultDecimalFormatSymbols();
 
         // Iterate over the formatting character overrides
         Iterator<String> fieldNames = argOptions.propertyNames().iterator();

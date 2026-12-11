@@ -79,8 +79,12 @@ import com.api.jsonata4java.expressions.utils.EvaluationLimits;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
 import com.api.jsonata4java.expressions.utils.NumberUtils;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
+import tools.jackson.core.util.Separators;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.BigIntegerNode;
 import tools.jackson.databind.node.BooleanNode;
@@ -93,10 +97,6 @@ import tools.jackson.databind.node.NumericNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.node.POJONode;
 import tools.jackson.databind.node.StringNode;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
 
 public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> implements Serializable {
 
@@ -160,8 +160,19 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
     // note: below should read 1e7 not 1e6
     static public final String ERR_TOO_BIG = "The size of the sequence allocated by the range operator (..) must not exceed 1e6.  Attempted to allocate ";
     static private final Logger LOG = Logger.getLogger(CLASS);
-    static private final Gson gson = new GsonBuilder().serializeNulls().setPrettyPrinting().create();
     static private final ObjectMapper objectMapper = new ObjectMapper();
+    /** Writes JSON like JSON.stringify(value, null, 2), as $string(value, true) does in jsonata.js */
+    static private final ObjectWriter prettyWriter;
+    static {
+        Separators separators = Separators.createDefaultInstance()
+            .withObjectNameValueSpacing(Separators.Spacing.AFTER)
+            .withObjectEmptySeparator("")
+            .withArrayEmptySeparator("");
+        DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
+        prettyWriter = objectMapper.writer().with(new DefaultPrettyPrinter(separators)
+            .withArrayIndenter(indenter)
+            .withObjectIndenter(indenter));
+    }
 
     /**
      * This defines the behavior of the "=" and "in" operators
@@ -320,8 +331,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
                 // arrays and objects
                 try {
                     if (prettify) {
-                        JsonElement jsonElt = JsonParser.parseString(objectMapper.writeValueAsString(node));
-                        return gson.toJson(jsonElt);
+                        return prettyWriter.writeValueAsString(node);
 
                     } else {
                         return objectMapper.writeValueAsString(node);
@@ -866,6 +876,16 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
      *                their descendants
      */
     void traverseDescendants(JsonNode input, ArrayNode results) {
+        // each level of nesting counts toward the depth limit, and long traversals toward the timeout
+        evaluateEntry();
+        try {
+            traverseDescendantsOf(input, results);
+        } finally {
+            evaluateExit();
+        }
+    }
+
+    private void traverseDescendantsOf(JsonNode input, ArrayNode results) {
         if (input != null) {
             if (!input.isArray()) {
                 // put this element into the results
