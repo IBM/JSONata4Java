@@ -22,12 +22,12 @@
 
 package com.api.jsonata4java.expressions.functions;
 
-import java.util.Objects;
 import com.api.jsonata4java.JSONataUtils;
 import com.api.jsonata4java.expressions.EvaluateRuntimeException;
 import com.api.jsonata4java.expressions.ExpressionsVisitor;
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.Function_callContext;
 import com.api.jsonata4java.expressions.utils.Constants;
+import com.api.jsonata4java.expressions.utils.EvaluationLimits;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -94,7 +94,12 @@ public class PadFunction extends FunctionBase {
                 // Now read the width argument
                 int width = 0;
                 if (argWidth != null && argWidth.isNumber()) {
-                    width = argWidth.asInt();
+                    // check the size before narrowing: asInt() throws for values outside int range
+                    double requested = Math.abs(argWidth.doubleValue());
+                    if (requested > str.length()) {
+                        EvaluationLimits.checkStringLength((long) Math.min(requested, Long.MAX_VALUE));
+                    }
+                    width = (int) argWidth.doubleValue();
                 } else {
                     throw new EvaluateRuntimeException(ERR_ARG2BADTYPE);
                 }
@@ -137,56 +142,36 @@ public class PadFunction extends FunctionBase {
         if (str == null) {
             return null;
         }
-        if (padStr == null) {
-            padStr = " ";
-        }
-
-        String strData = Objects.requireNonNull(str).intern();
-        int strLen = strData.codePointCount(0, strData.length());
-
-        String padData = Objects.requireNonNull(padStr).intern();
-        int padLen = padData.codePointCount(0, padData.length());
-
-        if (padLen == 0) {
-            padStr = " ";
-        }
-        final int pads = size - strLen;
-        if (pads <= 0) {
-            return str;
-        }
-        String padding = "";
-        for (int i = 0; i < pads + 1; i++) {
-            padding += padStr;
-        }
-        return JSONataUtils.substr(padding, 0, pads).concat(str);
+        String padding = padding(str, size, padStr);
+        return padding == null ? str : padding.concat(str);
     }
 
     public static String rightPad(final String str, final int size, String padStr) {
         if (str == null) {
             return null;
         }
-        if (padStr == null) {
+        String padding = padding(str, size, padStr);
+        return padding == null ? str : str.concat(padding);
+    }
+
+    /**
+     * @return the padding (in code points) that brings str to size, or null if
+     *         none is needed
+     */
+    private static String padding(final String str, final int size, String padStr) {
+        if (padStr == null || padStr.isEmpty()) {
             padStr = " ";
         }
-
-        String strData = Objects.requireNonNull(str).intern();
-        int strLen = strData.codePointCount(0, strData.length());
-
-        String padData = Objects.requireNonNull(padStr).intern();
-        int padLen = padData.codePointCount(0, padData.length());
-
-        if (padLen == 0) {
-            padStr = " ";
-        }
-        final int pads = size - strLen;
+        final int pads = size - str.codePointCount(0, str.length());
         if (pads <= 0) {
-            return str;
+            return null;
         }
-        String padding = "";
-        for (int i = 0; i < pads + 1; i++) {
-            padding += padStr;
-        }
-        return str.concat(JSONataUtils.substr(padding, 0, pads));
+        EvaluationLimits.checkStringLength((long) str.length() + pads);
+        final int padLen = padStr.codePointCount(0, padStr.length());
+        // enough whole copies of padStr to cover pads code points, then trim
+        final int copies = (int) (((long) pads + padLen - 1) / padLen);
+        EvaluationLimits.checkStringLength((long) str.length() + (long) copies * padStr.length());
+        return JSONataUtils.substr(padStr.repeat(copies), 0, pads);
     }
 
     @Override

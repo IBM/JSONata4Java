@@ -28,6 +28,7 @@ import com.api.jsonata4java.expressions.EvaluateRuntimeException;
 import com.api.jsonata4java.expressions.ExpressionsVisitor;
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.Function_callContext;
 import com.api.jsonata4java.expressions.utils.Constants;
+import com.api.jsonata4java.expressions.utils.EvaluationLimits;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -116,6 +117,7 @@ public class JoinFunction extends FunctionBase {
                 JsonNode element = elements.next();
                 if (element.isTextual()) {
                     stringJoiner.add(element.asText());
+                    EvaluationLimits.checkStringLength(stringJoiner.length());
                 } else {
                     // Every element must be a string. The reference
                     // implementation (jsonata.org) raises "Argument 1 of

@@ -75,6 +75,7 @@ import com.api.jsonata4java.expressions.regex.RegexEngine;
 import com.api.jsonata4java.expressions.regex.RegexTimeout;
 import com.api.jsonata4java.expressions.utils.BooleanUtils;
 import com.api.jsonata4java.expressions.utils.Constants;
+import com.api.jsonata4java.expressions.utils.EvaluationLimits;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
 import com.api.jsonata4java.expressions.utils.NumberUtils;
 import tools.jackson.core.JacksonException;
@@ -1551,6 +1552,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
             }
         }
 
+        EvaluationLimits.checkStringLength((long) leftStr.length() + rightStr.length());
         result = new StringNode(leftStr + rightStr);
 
         lastVisited = METHOD;
