@@ -815,6 +815,22 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
         _environment.setVariable(varName, varValue);
     }
 
+    /**
+     * Makes this visitor evaluate under the same limits as the caller: the same
+     * absolute deadline and maximum depth, starting from the caller's current
+     * depth. Used for expressions evaluated on behalf of another evaluation (such
+     * as $eval), so they cannot escape the limits set with timeboxExpression.
+     *
+     * @param caller the visitor whose evaluation this one is part of
+     */
+    public void inheritEvaluationLimits(ExpressionsVisitor caller) {
+        this.checkRuntime = caller.checkRuntime;
+        this.maxDepth = caller.maxDepth;
+        this.maxTime = caller.maxTime;
+        this.startTime = caller.startTime;
+        this.currentDepth = caller.currentDepth;
+    }
+
     public void timeboxExpression(long timeoutMS, int maxDepth) {
         // issue 245 reset startTime for new delay measurement
         startTime = System.currentTimeMillis();
