@@ -24,12 +24,14 @@ package com.api.jsonata4java.expressions.utils;
 import java.io.Serializable;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneOffset;
+import java.time.YearMonth;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
-import java.time.temporal.WeekFields;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -537,7 +539,8 @@ public class DateTimeUtils implements Serializable {
         public void addLiteral(String picture, int start, int end) {
             if (end > start) {
                 String literal = picture.substring(start, end);
-                literal = String.join("]", literal.split("]]"));
+                // replace any doubled ]] with a single ] (String.split would drop a trailing match)
+                literal = literal.replace("]]", "]");
                 parts.add(new SpecPart("literal", literal));
             }
         }
@@ -573,7 +576,7 @@ public class DateTimeUtils implements Serializable {
         while (pos < picture.length()) {
             if (picture.charAt(pos) == '[') {
                 //check it's not a doubled [[
-                if (picture.charAt(pos + 1) == '[') {
+                if (pos + 1 < picture.length() && picture.charAt(pos + 1) == '[') {
                     //literal [
                     format.addLiteral(picture, start, pos);
                     format.parts.add(new SpecPart("literal", "["));
@@ -944,6 +947,45 @@ public class DateTimeUtils implements Serializable {
  		return componentValue;
  	}
 
+    /**
+     * Start (a Monday) of the first week of the given month: ISO 8601 defines the
+     * first week of a year as the week containing the first Thursday, and XPath
+     * F&amp;O extends this to months. Mirrors startOfFirstWeek() in jsonata.js.
+     */
+    private static LocalDate startOfFirstWeek(YearMonth month) {
+        LocalDate first = month.atDay(1);
+        int dayOfWeek = first.getDayOfWeek().getValue(); // 1 = Monday ... 7 = Sunday
+        return dayOfWeek > 4 ? first.plusDays(8 - dayOfWeek) : first.minusDays(dayOfWeek - 1);
+    }
+
+    /** The [w] component: week in month, as computed by jsonata.js. */
+    private static int weekInMonth(LocalDate date) {
+        YearMonth thisMonth = YearMonth.from(date);
+        LocalDate startOfWeek1 = startOfFirstWeek(thisMonth);
+        if (date.isBefore(startOfWeek1)) {
+            // the last week of the previous month
+            return (int) ChronoUnit.WEEKS.between(startOfFirstWeek(thisMonth.minusMonths(1)), date) + 1;
+        }
+        int week = (int) ChronoUnit.WEEKS.between(startOfWeek1, date) + 1;
+        if (week > 4 && !date.isBefore(startOfFirstWeek(thisMonth.plusMonths(1)))) {
+            // the first week of the following month
+            week = 1;
+        }
+        return week;
+    }
+
+    /** The [x] component: the month (1-12) that the week containing this date belongs to. */
+    private static int weekNumberingMonth(LocalDate date) {
+        YearMonth thisMonth = YearMonth.from(date);
+        if (date.isBefore(startOfFirstWeek(thisMonth))) {
+            return thisMonth.minusMonths(1).getMonthValue();
+        }
+        if (!date.isBefore(startOfFirstWeek(thisMonth.plusMonths(1)))) {
+            return thisMonth.plusMonths(1).getMonthValue();
+        }
+        return thisMonth.getMonthValue();
+    }
+
     private static String getDateTimeFragment(LocalDateTime date, Character component) {
         String componentValue = "";
         switch (component) {
@@ -966,12 +1008,13 @@ public class DateTimeUtils implements Serializable {
                 componentValue = "" + date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
                 break;
             case 'w': // week in month
-                componentValue = "" + date.get(WeekFields.ISO.weekOfMonth());
+                componentValue = "" + weekInMonth(date.toLocalDate());
                 break;
-            case 'X':
-                //TODO work these out once others verified
-            case 'x':
-                componentValue = "" + -1;
+            case 'X': // ISO week-numbering year
+                componentValue = "" + date.get(IsoFields.WEEK_BASED_YEAR);
+                break;
+            case 'x': // ISO week-numbering month
+                componentValue = "" + weekNumberingMonth(date.toLocalDate());
                 break;
             case 'H': // hour in day (24 hours)
                 componentValue = "" + date.getHour();
@@ -1034,12 +1077,13 @@ public class DateTimeUtils implements Serializable {
  				componentValue = "" + date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
  				break;
  			case 'w' : // week in month
- 				componentValue = "" + date.get(WeekFields.ISO.weekOfMonth());
+ 				componentValue = "" + weekInMonth(date.toLocalDate());
  				break;
- 			case 'X' :
- 				// TODO work these out once others verified
- 			case 'x' :
- 				componentValue = "" + -1;
+ 			case 'X' : // ISO week-numbering year
+ 				componentValue = "" + date.get(IsoFields.WEEK_BASED_YEAR);
+ 				break;
+ 			case 'x' : // ISO week-numbering month
+ 				componentValue = "" + weekNumberingMonth(date.toLocalDate());
  				break;
  			case 'H' : // hour in day (24 hours)
  				componentValue = "" + date.getHour();

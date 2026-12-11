@@ -140,8 +140,6 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
         SKIP_CASES("joins", "library-joins-10");
         // issue #50 # references
         SKIP_CASES("joins", "index-15");
-        // issue #52
-        SKIP_CASES("function-fromMillis", "isoWeekDate-18");
         // issue #53
         SKIP_CASES("function-application", "case016");
         // issue #53
@@ -251,14 +249,6 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
         SKIP_CASES("flattening", "sequence-of-arrays-2");
         // $distinct of a singleton sequence returns an array instead of the value
         SKIP_CASES("function-distinct", "distinct-4");
-        // issue #464 escaped ]] in pictures, and [w] / [xNn] week-of-month components
-        SKIP_CASES("function-fromMillis", "formatDateTime-7", "formatDateTime-59", "formatDateTime-60",
-            "formatDateTime-61", "formatDateTime-62", "formatDateTime-63", "formatDateTime-64", "formatDateTime-65");
-        // issue #52 ISO week-numbering year ([X]) is wrong
-        SKIP_CASES("function-fromMillis", "isoWeekDate-0", "isoWeekDate-1", "isoWeekDate-2", "isoWeekDate-3",
-            "isoWeekDate-4", "isoWeekDate-5", "isoWeekDate-6", "isoWeekDate-7", "isoWeekDate-8", "isoWeekDate-9",
-            "isoWeekDate-10", "isoWeekDate-11", "isoWeekDate-12", "isoWeekDate-13", "isoWeekDate-14", "isoWeekDate-15",
-            "isoWeekDate-16", "isoWeekDate-17");
         // issue #48 @ references
         SKIP_CASES("joins", "employee-map-reduce-0", "employee-map-reduce-1", "employee-map-reduce-2",
             "employee-map-reduce-3", "employee-map-reduce-4", "employee-map-reduce-5", "employee-map-reduce-6",
