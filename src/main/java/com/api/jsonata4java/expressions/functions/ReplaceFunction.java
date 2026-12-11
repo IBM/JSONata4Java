@@ -33,6 +33,7 @@ import com.api.jsonata4java.expressions.regex.RegexFlags;
 import com.api.jsonata4java.expressions.regex.RegexMatch;
 import com.api.jsonata4java.expressions.regex.RegexPattern;
 import com.api.jsonata4java.expressions.utils.Constants;
+import com.api.jsonata4java.expressions.utils.EvaluationLimits;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -223,6 +224,7 @@ public class ReplaceFunction extends FunctionBase {
             final RegexMatch m = found.get();
             sb.append(str, pos, m.getIndex());
             sb.append(expandReplacement(replacement, m));
+            EvaluationLimits.checkStringLength(sb.length());
             pos = m.getIndex() + m.getLength();
             if (m.getLength() == 0) {
                 // Avoid getting stuck on a zero-length match: copy the next
@@ -298,10 +300,12 @@ public class ReplaceFunction extends FunctionBase {
                     }
                     if (groupNum == 0) {
                         sb.append(match.getMatch());
+                        EvaluationLimits.checkStringLength(sb.length());
                     } else {
                         String group = match.getGroups().get(groupNum - 1);
                         if (group != null) {
                             sb.append(group);
+                            EvaluationLimits.checkStringLength(sb.length());
                         }
                     }
                     i = end;
