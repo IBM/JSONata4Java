@@ -177,8 +177,32 @@ public class Constants implements Serializable {
     // Collection of functions
     public static final Map<String, FunctionBase> FUNCTIONS = new HashMap<>();
 
-    // Default DecimalFormatSymbols object
-    public static DecimalFormatSymbols DEFAULT_DECIMAL_FORMAT_SYMBOLS = new DecimalFormatSymbols(Locale.US);
+    /**
+     * The decimal format symbols $formatNumber starts from.
+     *
+     * @deprecated changing this object no longer affects evaluation; use
+     *             {@link #defaultDecimalFormatSymbols()} for a copy
+     */
+    @Deprecated
+    public static final DecimalFormatSymbols DEFAULT_DECIMAL_FORMAT_SYMBOLS = newDefaultDecimalFormatSymbols();
+
+    // the copy used in evaluation: never handed out, so code outside the library cannot change it
+    private static final DecimalFormatSymbols DECIMAL_FORMAT_SYMBOLS = newDefaultDecimalFormatSymbols();
+
+    private static DecimalFormatSymbols newDefaultDecimalFormatSymbols() {
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+        symbols.setExponentSeparator("e");
+        symbols.setInfinity("Infinity");
+        symbols.setNaN("NaN");
+        return symbols;
+    }
+
+    /**
+     * @return a new copy of the decimal format symbols $formatNumber starts from
+     */
+    public static DecimalFormatSymbols defaultDecimalFormatSymbols() {
+        return (DecimalFormatSymbols) DECIMAL_FORMAT_SYMBOLS.clone();
+    }
 
     // Static initializer
     static {
@@ -249,11 +273,6 @@ public class Constants implements Serializable {
         FUNCTIONS.put(FUNCTION_TYPE, new TypeFunction());
         FUNCTIONS.put(FUNCTION_ERROR, new ErrorFunction());
         FUNCTIONS.put(FUNCTION_DISTINCT, new DistinctFunction());
-
-        // Initialize the default decimal format symbols
-        DEFAULT_DECIMAL_FORMAT_SYMBOLS.setExponentSeparator("e");
-        DEFAULT_DECIMAL_FORMAT_SYMBOLS.setInfinity("Infinity");
-        DEFAULT_DECIMAL_FORMAT_SYMBOLS.setNaN("NaN");
     }
 
     /**
