@@ -20,6 +20,7 @@ import com.api.jsonata4java.expressions.ParseException;
 import com.api.jsonata4java.expressions.functions.DeclaredFunction;
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.ExprContext;
 import com.api.jsonata4java.expressions.regex.RegexEngine;
+import com.api.jsonata4java.expressions.utils.Constants;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -251,19 +252,23 @@ public class Expression implements Serializable {
 	 * @throws ParseException
 	 */
 	public JsonNode evaluate(JsonNode rootContext) throws ParseException {
-		ExpressionsVisitor eval = new ExpressionsVisitor(rootContext, new FrameEnvironment(null), _regexEngine);
-		// process any stored bindings
-		for (Iterator<String> it = _variableMap.keySet().iterator(); it.hasNext();) {
-			String key = it.next();
-			ExprContext ctx = _variableMap.get(key);
-			eval.setVariable(key, eval.visit(ctx));
+		try {
+			ExpressionsVisitor eval = new ExpressionsVisitor(rootContext, new FrameEnvironment(null), _regexEngine);
+			// process any stored bindings
+			for (Iterator<String> it = _variableMap.keySet().iterator(); it.hasNext();) {
+				String key = it.next();
+				ExprContext ctx = _variableMap.get(key);
+				eval.setVariable(key, eval.visit(ctx));
+			}
+			for (Iterator<String> it = _declaredFunctionMap.keySet().iterator(); it.hasNext();) {
+				String key = it.next();
+				DeclaredFunction fct = _declaredFunctionMap.get(key);
+				eval.setDeclaredFunction(key, fct);
+			}
+			return eval.visit(_expr.getTree());
+		} catch (StackOverflowError e) {
+			throw new EvaluateRuntimeException(Constants.ERR_MSG_STACK_OVERFLOW);
 		}
-		for (Iterator<String> it = _declaredFunctionMap.keySet().iterator(); it.hasNext();) {
-			String key = it.next();
-			DeclaredFunction fct = _declaredFunctionMap.get(key);
-			eval.setDeclaredFunction(key, fct);
-		}
-		return eval.visit(_expr.getTree());
 	}
 
 	/**
@@ -400,20 +405,24 @@ public class Expression implements Serializable {
 	 *                           If the given device event is invalid.
 	 */
 	public JsonNode evaluate(JsonNode rootContext, long timeoutMS, int maxDepth) throws EvaluateException {
-		ExpressionsVisitor eval = new ExpressionsVisitor(rootContext, new FrameEnvironment(null), _regexEngine);
-		// process any stored bindings
-		for (Iterator<String> it = _variableMap.keySet().iterator(); it.hasNext();) {
-			String key = it.next();
-			ExprContext ctx = _variableMap.get(key);
-			eval.setVariable(key, eval.visit(ctx));
+		try {
+			ExpressionsVisitor eval = new ExpressionsVisitor(rootContext, new FrameEnvironment(null), _regexEngine);
+			// process any stored bindings
+			for (Iterator<String> it = _variableMap.keySet().iterator(); it.hasNext();) {
+				String key = it.next();
+				ExprContext ctx = _variableMap.get(key);
+				eval.setVariable(key, eval.visit(ctx));
+			}
+			for (Iterator<String> it = _declaredFunctionMap.keySet().iterator(); it.hasNext();) {
+				String key = it.next();
+				DeclaredFunction fct = _declaredFunctionMap.get(key);
+				eval.setDeclaredFunction(key, fct);
+			}
+			eval.timeboxExpression(timeoutMS, maxDepth);
+			return eval.visit(_expr.getTree());
+		} catch (StackOverflowError e) {
+			throw new EvaluateRuntimeException(Constants.ERR_MSG_STACK_OVERFLOW);
 		}
-		for (Iterator<String> it = _declaredFunctionMap.keySet().iterator(); it.hasNext();) {
-			String key = it.next();
-			DeclaredFunction fct = _declaredFunctionMap.get(key);
-			eval.setDeclaredFunction(key, fct);
-		}
-		eval.timeboxExpression(timeoutMS, maxDepth);
-		return eval.visit(_expr.getTree());
 	}
 
 	/**

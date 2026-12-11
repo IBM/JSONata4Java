@@ -137,6 +137,9 @@ public class Expressions implements Serializable {
 			// Token.EOF
 		} catch (RecognitionException e) {
 			throw new ParseException(e.getMessage());
+		} catch (StackOverflowError e) {
+			// the parser recurses once per nesting level
+			throw new ParseException(Constants.ERR_MSG_EXPRESSION_TOO_DEEP);
 		}
 
 		return new Expressions(newTree, mappingExpression, regexEngine);
@@ -182,6 +185,8 @@ public class Expressions implements Serializable {
 			result = visitInFreshFrame();
 		} catch (EvaluateRuntimeException e) {
 			throw new EvaluateException(e.getMessage(), e);
+		} catch (StackOverflowError e) {
+			throw new EvaluateException(Constants.ERR_MSG_STACK_OVERFLOW);
 		}
 
 		// prevent a NPE when expression evaluates to null (which is a legitimate return
@@ -232,6 +237,8 @@ public class Expressions implements Serializable {
 			result = visitInFreshFrame();
 		} catch (EvaluateRuntimeException e) {
 			throw new EvaluateException(e.getMessage(), e);
+		} catch (StackOverflowError e) {
+			throw new EvaluateException(Constants.ERR_MSG_STACK_OVERFLOW);
 		}
 
 		// prevent a NPE when expression evaluates to null (which is a legitimate return

@@ -355,6 +355,8 @@ public class Constants implements Serializable {
     public static final String ERR_MSG_SEQUENCE_UNSUPPORTED = "Formatting or parsing an integer as a sequence starting with %s is not supported by this implementation";
     public static final String ERR_MSG_INVALID_INTEGER = "Unable to parse \"%s\" as an integer in %s";
     public static final String ERR_MSG_INVALID_INTEGER_WORD = "Unable to parse \"%s\" as part of an integer in words";
+    public static final String ERR_MSG_STACK_OVERFLOW = "Stack overflow error: the evaluation recursed too deeply (a non-terminating recursive function, or very deeply nested expressions or data). Consider rewriting as tail-recursive, or setting a maximum depth with timeboxExpression.";
+    public static final String ERR_MSG_EXPRESSION_TOO_DEEP = "The expression is nested too deeply to be parsed";
     public static final String ERR_MSG_EVALUATION_TIMEOUT = "Expression evaluation timeout: Check for infinite loop";
     public static final String ERR_MSG_DIFF_DECIMAL_GROUP = "In a decimal digit pattern, all digits must be from the same decimal group";
     public static final String ERR_MSG_NO_CLOSING_BRACKET = "No matching closing bracket ']' in date/time picture string";
