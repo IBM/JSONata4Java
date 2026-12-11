@@ -195,11 +195,30 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
         } else if (left.isTextual() && right.isTextual()) {
             return (left.asText().equals(right.asText()));
         } else if (left.isArray() && right.isArray()) {
-            return (left.equals(right));
+            // compare members by value: Jackson's equals() also compares node classes,
+            // so an IntNode read from input data would differ from a LongNode literal
+            if (left.size() != right.size()) {
+                return false;
+            }
+            for (int i = 0; i < left.size(); i++) {
+                if (!areJsonNodesEqual(left.get(i), right.get(i))) {
+                    return false;
+                }
+            }
+            return true;
         } else if (left.isObject() && right.isObject()) {
-            return (left.equals(right));
+            if (left.size() != right.size()) {
+                return false;
+            }
+            for (String key : left.propertyNames()) {
+                JsonNode rightValue = right.get(key);
+                if (rightValue == null || !areJsonNodesEqual(left.get(key), rightValue)) {
+                    return false;
+                }
+            }
+            return true;
         } else if (left.isBoolean() && right.isBoolean()) {
-            return left == right;
+            return left.booleanValue() == right.booleanValue();
         } else {
             // any other permutation of types can never be equal
             return false;
@@ -1306,37 +1325,17 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
             rIsComparable = rtype == JsonNodeType.NULL || rtype == JsonNodeType.STRING || rtype == JsonNodeType.NUMBER;
         }
 
-        if (ctx.op.getType() == MappingExpressionParser.EQ) {
-            if ((left == null || left.isNull()) && (right != null && right.isNull() == false)) {
+        if (ctx.op.getType() == MappingExpressionParser.EQ || ctx.op.getType() == MappingExpressionParser.NOT_EQ) {
+            // as in jsonata.js: if either side is undefined (no match) both = and !=
+            // are false; otherwise compare deeply by value (JSON null is a value)
+            if (left == null || right == null) {
                 result = BooleanNode.FALSE;
-            } else if ((left != null && left.isNull() == false) && (right == null || right.isNull())) {
-                result = BooleanNode.FALSE;
-            } else if ((left == null || left.isNull()) && (right == null || right.isNull())) {
-                result = BooleanNode.TRUE;
-            } else if (left.getNodeType() == right.getNodeType()) {
-                result = (areJsonNodesEqual(left, right) ? BooleanNode.TRUE : BooleanNode.FALSE);
-            } else if (!lIsComparable || !rIsComparable) {
-                // signal expression
-                result = null;
             } else {
-                // different types of comparables return not equal
-                result = BooleanNode.FALSE;
-            }
-        } else if (ctx.op.getType() == MappingExpressionParser.NOT_EQ) {
-            if ((left == null || left.isNull()) && (right != null && right.isNull() == false)) {
-                result = BooleanNode.TRUE;
-            } else if ((left != null && left.isNull() == false) && (right == null || right.isNull())) {
-                result = BooleanNode.TRUE;
-            } else if ((left == null || left.isNull()) && (right == null || right.isNull())) {
-                result = BooleanNode.FALSE;
-            } else if (left.getNodeType() == right.getNodeType()) {
-                result = (areJsonNodesEqual(left, right) ? BooleanNode.FALSE : BooleanNode.TRUE);
-            } else if (!lIsComparable || !rIsComparable) {
-                // signal expression
-                result = null;
-            } else {
-                // different types of comparables return not equal
-                result = BooleanNode.TRUE;
+                boolean equal = areJsonNodesEqual(left, right);
+                if (ctx.op.getType() == MappingExpressionParser.NOT_EQ) {
+                    equal = !equal;
+                }
+                result = equal ? BooleanNode.TRUE : BooleanNode.FALSE;
             }
         } else if (ctx.op.getType() == MappingExpressionParser.LT) {
             if (left == null || right == null) {
