@@ -341,6 +341,7 @@ public class Constants implements Serializable {
     public static final String ERR_MSG_INVALID_OPTIONS_UNKNOWN_PROPERTY = "Argument 3 of function %s is invalid. %s is not a valid property name";
     public static final String ERR_MSG_UNABLE_TO_CAST_VALUE_TO_NUMBER = "Unable to cast value to a number: \"%s\"";
     public static final String ERR_MSG_NUMBER_OUT_OF_RANGE = "Number out of range: \"%s\"";
+    public static final String ERR_MSG_ARRAY_TOO_LONG = "The array to be created (%d elements) is longer than the maximum array length (%d elements)";
     public static final String ERR_MSG_STRING_TOO_LONG = "The string to be created (%d characters) is longer than the maximum string length (%d characters)";
     public static final String ERR_MSG_POWER_FUNC_RESULT_NOT_NUMBER = "The power function has resulted in a value that cannot be represented as a number: base=\"%s\", exponent=\"%s\"";
     public static final String ERR_MSG_FUNC_CANNOT_BE_APPLIED_NEG_NUM = "The %s function cannot be applied to a negative number: %s";

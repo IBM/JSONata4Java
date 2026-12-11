@@ -79,9 +79,11 @@ Issue 260 to add support for timeoutMS and maxDepth to the evaluate methods in E
 ### Evaluating expressions you do not trust ###
 An expression can recurse, loop or build large values. When the expressions come from users:
 * evaluate with a timeout and a maximum depth (`evaluate(rootContext, timeoutMS, maxDepth)`, or `timeboxExpression(timeoutMS, maxDepth)` before `evaluate`); the timeout also stops long-running regular expression matches
-* lower the maximum length of the strings an evaluation can create with `EvaluationLimits.setMaxStringLength(...)` (`com.api.jsonata4java.expressions.utils`; JVM-wide). The default, 536,870,888 characters, matches the limit of the V8 JavaScript engine and can exceed the heap of a small JVM.
+* or set JVM-wide defaults that apply to every evaluation not given its own limits: `EvaluationLimits.setDefaultTimeout(timeoutMS)` and `EvaluationLimits.setDefaultMaxDepth(maxDepth)` (both off unless set)
+* lower the maximum length of the strings an evaluation can create with `EvaluationLimits.setMaxStringLength(...)`. The default, 536,870,888 characters, matches the limit of the V8 JavaScript engine and can exceed the heap of a small JVM.
+* set a maximum length for the arrays an evaluation builds with `EvaluationLimits.setMaxArrayLength(...)` (unlimited unless set)
 
-These limits do not bound the total memory an evaluation uses.
+`EvaluationLimits` is in `com.api.jsonata4java.expressions.utils`; its settings apply to the whole JVM. These limits bound the common ways an expression can grow values quickly, but not the total memory an evaluation uses: run expressions you do not trust in a JVM with a heap you can afford to lose.
 
 ### New Feature for Version 2.5.0 ###
 Fixed signature checking to allow for functions (see Issue #307)

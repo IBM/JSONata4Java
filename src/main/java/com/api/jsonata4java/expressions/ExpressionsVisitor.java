@@ -472,6 +472,8 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
     private boolean lastStepCons = false;
     private int maxDepth = -1;
     private long maxTime = 0L;
+    // true once this visitor was given its own limits, which then take the place of the defaults
+    private boolean ownLimits = false;
     private boolean regexDeadlineSet = false;
     private long startTime = System.currentTimeMillis();
     private List<ParseTree> steps = new ArrayList<ParseTree>();
@@ -482,11 +484,13 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
     public ExpressionsVisitor() {
         setEnvironment(null);
         setRootContext(null);
+        applyDefaultLimits();
     }
 
     public ExpressionsVisitor(JsonNode rootContext, FrameEnvironment environment) throws EvaluateRuntimeException {
         setEnvironment(environment);
         setRootContext(rootContext);
+        applyDefaultLimits();
     }
 
     public ExpressionsVisitor(JsonNode rootContext, FrameEnvironment environment, RegexEngine regexEngine)
@@ -495,6 +499,21 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
         setRootContext(rootContext);
         if (regexEngine != null) {
             this.regexEngine = regexEngine;
+        }
+        applyDefaultLimits();
+    }
+
+    /**
+     * Unless this visitor was given its own limits, uses the JVM-wide defaults of
+     * {@link EvaluationLimits} (no limits unless set).
+     */
+    private void applyDefaultLimits() {
+        if (!ownLimits) {
+            long timeoutMS = EvaluationLimits.getDefaultTimeout();
+            int depth = EvaluationLimits.getDefaultMaxDepth();
+            maxTime = timeoutMS > 0L ? timeoutMS : 0L;
+            maxDepth = depth > 0 ? depth : -1;
+            checkRuntime = maxTime != 0L || maxDepth != -1;
         }
     }
 
@@ -767,6 +786,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
                 JsonNode rhsE = resolvePath(lhsE, rhsCtx);
                 if (rhsE != null) {
                     arr.addAsSelectionGroup(rhsE);
+                    EvaluationLimits.checkArrayLength(arr.size());
                 }
             }
         } else {
@@ -827,6 +847,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
      * @param caller the visitor whose evaluation this one is part of
      */
     public void inheritEvaluationLimits(ExpressionsVisitor caller) {
+        this.ownLimits = true;
         this.checkRuntime = caller.checkRuntime;
         this.maxDepth = caller.maxDepth;
         this.maxTime = caller.maxTime;
@@ -843,6 +864,8 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
     public void startEvaluation() {
         startTime = System.currentTimeMillis();
         currentDepth = 0;
+        // defaults changed since the previous evaluation apply from this one
+        applyDefaultLimits();
     }
 
     public void timeboxExpression(long timeoutMS, int maxDepth) {
@@ -854,6 +877,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
             this.maxDepth = maxDepth;
             this.maxTime = timeoutMS;
             checkRuntime = true;
+            ownLimits = true;
         }
     }
 
@@ -914,6 +938,9 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
         }
 
         result = super.visit(tree);
+        if (result != null && result.isArray()) {
+            EvaluationLimits.checkArrayLength(result.size());
+        }
 
         if (!keepArray && tree instanceof MappingExpressionParser.To_arrayContext == false) {
             if (result != null && result instanceof SelectorArrayNode) {
@@ -1281,6 +1308,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
                         // we don't want to double-nest the array ([[1,2]]) here so
                         // addAll, not add()
                         output.addAll(seq);
+                        EvaluationLimits.checkArrayLength(output.size());
                     }
                 }
             }
@@ -2802,6 +2830,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
                     // note: below should read 1e7 not 1e6...
                     throw new EvaluateRuntimeException(ERR_TOO_BIG + count + ".");
                 }
+                EvaluationLimits.checkArrayLength(count.longValue());
                 for (long i = biStart.longValue(); i <= biEnd.longValue(); i++) {
                     ((ArrayNode) result).add(new LongNode(i)); // use longs to align with the output of
                     // visitNumber

@@ -30,6 +30,7 @@ import com.api.jsonata4java.expressions.generated.MappingExpressionParser.Fct_ch
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.Function_callContext;
 import com.api.jsonata4java.expressions.utils.ArrayUtils;
 import com.api.jsonata4java.expressions.utils.Constants;
+import com.api.jsonata4java.expressions.utils.EvaluationLimits;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -83,6 +84,7 @@ public class AppendFunction extends FunctionBase implements NoContextFunction {
                 return argArray;
             }
 
+            EvaluationLimits.checkArrayLength((long) (a == null ? 0 : a.size()) + (b == null ? 0 : b.size()));
             if (a != null) {
                 result.addAll(a);
             }
@@ -103,6 +105,7 @@ public class AppendFunction extends FunctionBase implements NoContextFunction {
         ArrayNode a = ArrayUtils.ensureArray(elements[0]);
         ArrayNode b = ArrayUtils.ensureArray(elements[1]);
 
+        EvaluationLimits.checkArrayLength((long) a.size() + b.size());
         a.addAll(b);
 
         return a;
