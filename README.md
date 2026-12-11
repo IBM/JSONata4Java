@@ -272,9 +272,5 @@ There are a few functions that have not been implemented&colon;
 From&colon; https://docs.jsonata.org/control-operators we did not implement&colon;
 * ... ~> | ... | ...| (Transform)
 
-From&colon; https://docs.jsonata.org/numeric-functions we did not implement&colon;
-* $formatInteger()
-* $parseInteger()
-  
 There are some jsonata.org 1.8.4 tests that we skip because we fail on them in the AgnosticTestSuite.java.
 

@@ -116,8 +116,6 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
         "hof-single", // issue #76
         "tail-recursion", // tail-recursion requires lambda issue #70
         "function-signatures", // #77
-        "function-formatInteger", // not implemented (#464)
-        "function-parseInteger", // not implemented (#464)
     });
 
     private static final ObjectMapper _objectMapper = JsonMapper.builder()
@@ -804,10 +802,9 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
                 this.expectedResult = o.get("result");
                 if (this.expectedResult != null && this.expectedResult.isDouble()) {
                     double d = this.expectedResult.asDouble();
-                    if (isWholeNumber(d)) {
-                        // Jackson 3's DoubleNode.asLong() throws on out-of-long-range
-                        // values; Jackson 2 performed a silent narrowing cast. Replicate
-                        // the Jackson 2 behavior so expected-value normalization is unchanged.
+                    // -2^63 <= d < 2^63: whole doubles outside long range (e.g. 1e46) stay
+                    // doubles; a (long) cast would clamp them to Long.MIN/MAX_VALUE
+                    if (isWholeNumber(d) && d >= -0x1p63 && d < 0x1p63) {
                         this.expectedResult = new LongNode((long) d);
                     } else {
                         // below produced to high precision and is slower

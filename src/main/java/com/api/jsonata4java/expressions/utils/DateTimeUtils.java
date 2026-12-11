@@ -32,6 +32,7 @@ import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -72,7 +73,32 @@ public class DateTimeUtils implements Serializable {
     };
 
     public static String numberToWords(int value, boolean ordinal) {
+        return numberToWords(BigInteger.valueOf(value), ordinal);
+    }
+
+    public static String numberToWords(BigInteger value, boolean ordinal) {
         return lookup(value, false, ordinal);
+    }
+
+    private static final BigInteger THOUSAND = BigInteger.valueOf(1000);
+
+    private static String lookup(BigInteger num, boolean prev, boolean ord) {
+        if (num.compareTo(THOUSAND) < 0) {
+            return lookup(num.intValue(), prev, ord);
+        }
+        // exact replacement for Math.floor(Math.log10(num) / 3) in jsonata.js
+        int mag = (num.toString().length() - 1) / 3;
+        if (mag > magnitudes.length) {
+            mag = magnitudes.length; // the largest word
+        }
+        BigInteger[] mantAndRemainder = num.divideAndRemainder(BigInteger.TEN.pow(mag * 3));
+        String words = (prev ? ", " : "") + lookup(mantAndRemainder[0], false, false) + " " + magnitudes[mag - 1];
+        if (mantAndRemainder[1].signum() > 0) {
+            words += lookup(mantAndRemainder[1], true, ord);
+        } else if (ord) {
+            words += "th";
+        }
+        return words;
     }
 
     private static String lookup(int num, boolean prev, boolean ord) {
@@ -98,66 +124,56 @@ public class DateTimeUtils implements Serializable {
                 words += "th";
             }
         } else {
-            int mag = (int) Math.floor(Math.log10(num) / 3);
-            if (mag > magnitudes.length) {
-                mag = magnitudes.length; // the largest word
-            }
-            int factor = (int) Math.pow(10, mag * 3);
-            int mant = (int) Math.floor(num / factor);
-            int remainder = num - mant * factor;
-            words = (prev ? ", " : "") + lookup(mant, false, false) + " " + magnitudes[mag - 1];
-            if (remainder > 0) {
-                words += lookup(remainder, true, ord);
-            } else if (ord) {
-                words += "th";
-            }
+            return lookup(BigInteger.valueOf(num), prev, ord);
         }
         return words;
     }
 
-    private static Map<String, Integer> wordValues = new HashMap<>();
+    private static Map<String, BigInteger> wordValues = new HashMap<>();
     static {
         for (int i = 0; i < few.length; i++) {
-            wordValues.put(few[i].toLowerCase(), i);
+            wordValues.put(few[i].toLowerCase(), BigInteger.valueOf(i));
         }
         for (int i = 0; i < ordinals.length; i++) {
-            wordValues.put(ordinals[i].toLowerCase(), i);
+            wordValues.put(ordinals[i].toLowerCase(), BigInteger.valueOf(i));
         }
         for (int i = 0; i < decades.length; i++) {
             String lword = decades[i].toLowerCase();
-            wordValues.put(lword, (i + 2) * 10);
+            wordValues.put(lword, BigInteger.valueOf((i + 2) * 10));
             wordValues.put(lword.substring(0, lword.length() - 1) + "ieth", wordValues.get(lword));
         }
-        wordValues.put("hundredth", 100);
+        wordValues.put("hundredth", BigInteger.valueOf(100));
         for (int i = 0; i < magnitudes.length; i++) {
             String lword = magnitudes[i].toLowerCase();
-            int val = (int) Math.pow(10, (i + 1) * 3);
+            BigInteger val = BigInteger.TEN.pow((i + 1) * 3);
             wordValues.put(lword, val);
             wordValues.put(lword + "th", val);
         }
     }
 
-    private static int wordsToNumber(String text) {
+    private static final BigInteger HUNDRED = BigInteger.valueOf(100);
+
+    private static BigInteger wordsToNumber(String text) {
         String[] parts = text.split(",\\s|\\sand\\s|[\\s\\-]");
-        Integer[] values = new Integer[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            values[i] = wordValues.get(parts[i]);
-        }
-        Stack<Integer> segs = new Stack<>();
-        segs.push(0);
-        for (Integer value : values) {
-            if (value < 100) {
-                Integer top = segs.pop();
-                if (top >= 1000) {
+        Stack<BigInteger> segs = new Stack<>();
+        segs.push(BigInteger.ZERO);
+        for (String part : parts) {
+            BigInteger value = wordValues.get(part);
+            if (value == null) {
+                throw new EvaluateRuntimeException(String.format(Constants.ERR_MSG_INVALID_INTEGER_WORD, part));
+            }
+            if (value.compareTo(HUNDRED) < 0) {
+                BigInteger top = segs.pop();
+                if (top.compareTo(THOUSAND) >= 0) {
                     segs.push(top);
-                    top = 0;
+                    top = BigInteger.ZERO;
                 }
-                segs.push(top + value);
+                segs.push(top.add(value));
             } else {
-                segs.push(segs.pop() * value);
+                segs.push(segs.pop().multiply(value));
             }
         }
-        return segs.stream().mapToInt(i -> i.intValue()).sum();
+        return segs.stream().reduce(BigInteger.ZERO, BigInteger::add);
     }
 
     private static class RomanNumeral {
@@ -210,13 +226,14 @@ public class DateTimeUtils implements Serializable {
     }
 
     private static String decimalToRoman(int value) {
-        for (int i = 0; i < romanNumerals.length; i++) {
-            RomanNumeral numeral = romanNumerals[i];
-            if (value >= numeral.getValue()) {
-                return numeral.getLetters() + decimalToRoman(value - numeral.getValue());
+        StringBuilder roman = new StringBuilder();
+        for (RomanNumeral numeral : romanNumerals) {
+            while (value >= numeral.getValue()) {
+                roman.append(numeral.getLetters());
+                value -= numeral.getValue();
             }
         }
-        return "";
+        return roman.toString();
     }
 
     private static int romanToDecimal(String roman) {
@@ -224,7 +241,10 @@ public class DateTimeUtils implements Serializable {
         int max = 1;
         for (int i = roman.length() - 1; i >= 0; i--) {
             String digit = Character.toString(roman.charAt(i));
-            int value = romanValues.get(digit);
+            Integer value = romanValues.get(digit);
+            if (value == null) {
+                throw new EvaluateRuntimeException(String.format(Constants.ERR_MSG_INVALID_INTEGER, roman, "roman numerals"));
+            }
             if (value < max) {
                 decimal -= value;
             } else {
@@ -235,19 +255,81 @@ public class DateTimeUtils implements Serializable {
         return decimal;
     }
 
-    private static String decimalToLetters(int value, String aChar) {
-        Vector<String> letters = new Vector<>();
+    private static final BigInteger TWENTY_SIX = BigInteger.valueOf(26);
+
+    private static String decimalToLetters(BigInteger value, String aChar) {
+        StringBuilder letters = new StringBuilder();
         char aCode = aChar.charAt(0);
-        while (value > 0) {
-            letters.insertElementAt(Character.toString((char) ((value - 1) % 26 + aCode)), 0);
-            value = (value - 1) / 26;
+        while (value.signum() > 0) {
+            BigInteger[] qr = value.subtract(BigInteger.ONE).divideAndRemainder(TWENTY_SIX);
+            letters.insert(0, (char) (qr[1].intValue() + aCode));
+            value = qr[0];
         }
-        return letters.stream().reduce("", (a, b) -> a + b);
+        return letters.toString();
     }
 
     private static String formatInteger(int value, String picture) {
         Format format = analyseIntegerPicture(picture);
         return formatInteger(value, format);
+    }
+
+    /**
+     * Formats an integer as specified by the XPath fn:format-integer function, as
+     * $formatInteger does in jsonata.js.
+     *
+     * @param value   the (already floored) number to format
+     * @param picture the picture string
+     * @return the formatted number
+     */
+    public static String formatInteger(BigInteger value, String picture) {
+        return formatInteger(value, analyseIntegerPicture(picture));
+    }
+
+    /**
+     * Parses a string containing an integer as specified by the picture string, as
+     * $parseInteger does in jsonata.js.
+     *
+     * @param value   the string to parse
+     * @param picture the picture string
+     * @return the parsed number
+     */
+    public static BigInteger parseInteger(String value, String picture) {
+        return parseInteger(value, analyseIntegerPicture(picture));
+    }
+
+    private static BigInteger parseInteger(String value, Format formatSpec) {
+        final boolean isUpper = formatSpec.case_type == tcase.UPPER;
+        switch (formatSpec.primary) {
+            case LETTERS:
+                return lettersToDecimal(value, isUpper ? 'A' : 'a');
+            case ROMAN:
+                return BigInteger.valueOf(romanToDecimal(isUpper ? value : value.toUpperCase()));
+            case WORDS:
+                return wordsToNumber(value.toLowerCase());
+            case DECIMAL: {
+                String digits = value;
+                if (formatSpec.ordinal && digits.length() >= 2) {
+                    // strip off the suffix
+                    digits = digits.substring(0, digits.length() - 2);
+                }
+                // strip out the grouping separators
+                for (GroupingSeparator sep : formatSpec.groupingSeparators) {
+                    digits = digits.replace(sep.character, "");
+                }
+                if (formatSpec.zeroCode != 0x30) {
+                    digits = digits.codePoints().map(cp -> cp - formatSpec.zeroCode + 0x30)
+                        .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+                }
+                try {
+                    return new BigInteger(digits);
+                } catch (NumberFormatException e) {
+                    throw new EvaluateRuntimeException(String.format(Constants.ERR_MSG_INVALID_INTEGER, value, "a decimal number"));
+                }
+            }
+            case SEQUENCE:
+            default:
+                throw new EvaluateRuntimeException(String.format(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED, formatSpec.token));
+        }
     }
 
     enum formats {
@@ -309,15 +391,23 @@ public class DateTimeUtils implements Serializable {
     }
 
     private static String formatInteger(int value, Format format) {
+        return formatInteger(BigInteger.valueOf(value), format);
+    }
+
+    private static String formatInteger(BigInteger value, Format format) {
         String formattedInteger = "";
-        boolean negative = value < 0;
-        value = Math.abs(value);
+        boolean negative = value.signum() < 0;
+        value = value.abs();
         switch (format.primary) {
             case LETTERS:
                 formattedInteger = decimalToLetters(value, format.case_type == tcase.UPPER ? "A" : "a");
                 break;
             case ROMAN:
-                formattedInteger = decimalToRoman(value);
+                try {
+                    formattedInteger = decimalToRoman(value.intValueExact());
+                } catch (ArithmeticException e) {
+                    throw new EvaluateRuntimeException(String.format(Constants.ERR_MSG_NUMBER_OUT_OF_RANGE, value));
+                }
                 if (format.case_type == tcase.UPPER) {
                     formattedInteger = formattedInteger.toUpperCase();
                 }
@@ -337,11 +427,8 @@ public class DateTimeUtils implements Serializable {
                     formattedInteger = StringUtils.leftPad(formattedInteger, format.mandatoryDigits, '0');
                 }
                 if (format.zeroCode != 0x30) {
-                    char[] chars = formattedInteger.toCharArray();
-                    for (int i = 0; i < chars.length; i++) {
-                        chars[i] = (char) (chars[i] + format.zeroCode - 0x30);
-                    }
-                    formattedInteger = new String(chars);
+                    formattedInteger = formattedInteger.codePoints().map(cp -> cp + format.zeroCode - 0x30)
+                        .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
                 }
                 if (format.regular) {
                     int n = (formattedInteger.length() - 1) / format.groupingSeparators.elementAt(0).position;
@@ -350,10 +437,17 @@ public class DateTimeUtils implements Serializable {
                         formattedInteger = formattedInteger.substring(0, pos) + format.groupingSeparators.elementAt(0).character + formattedInteger.substring(pos);
                     }
                 } else {
-                    Collections.reverse(format.groupingSeparators);
-                    for (GroupingSeparator separator : format.groupingSeparators) {
+                    // insert from the left-most separator (the list is in right-to-left order);
+                    // iterate a reversed copy so a cached format is not modified
+                    List<GroupingSeparator> separators = new ArrayList<>(format.groupingSeparators);
+                    Collections.reverse(separators);
+                    for (GroupingSeparator separator : separators) {
                         int pos = formattedInteger.length() - separator.position;
-                        formattedInteger = formattedInteger.substring(0, pos) + separator.character + formattedInteger.substring(pos);
+                        // only separate digits that exist (jsonata.js 1.8.4 uses substr() with a
+                        // negative position here, which drops digits: 1234 with '#:###,##0' -> ",:34")
+                        if (pos > 0) {
+                            formattedInteger = formattedInteger.substring(0, pos) + separator.character + formattedInteger.substring(pos);
+                        }
                     }
                 }
 
@@ -381,7 +475,6 @@ public class DateTimeUtils implements Serializable {
         0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10
     };
 
-    @SuppressWarnings("unused")
     private static Format analyseIntegerPicture(String picture) {
         Format format = new Format();
         String primaryFormat, formatModifier;
@@ -391,7 +484,7 @@ public class DateTimeUtils implements Serializable {
         } else {
             primaryFormat = picture.substring(0, semicolon);
             formatModifier = picture.substring(semicolon + 1);
-            if (formatModifier.charAt(0) == 'o') {
+            if (formatModifier.startsWith("o")) {
                 format.ordinal = true;
             }
         }
@@ -424,9 +517,10 @@ public class DateTimeUtils implements Serializable {
                 int optionalDigits = 0;
                 Vector<GroupingSeparator> groupingSeparators = new Vector<>();
                 int separatorPosition = 0;
-                char[] formatCodepoints = primaryFormat.toCharArray();
+                // reverse to determine the positions of the grouping separators
+                int[] formatCodepoints = primaryFormat.codePoints().toArray();
                 ArrayUtils.reverse(formatCodepoints);
-                for (char codePoint : formatCodepoints) {
+                for (int codePoint : formatCodepoints) {
                     boolean digit = false;
                     for (int i = 0; i < decimalGroups.length; i++) {
                         int group = decimalGroups[i];
@@ -439,8 +533,8 @@ public class DateTimeUtils implements Serializable {
                             } else if (group != zeroCode) {
                                 throw new EvaluateRuntimeException(Constants.ERR_MSG_DIFF_DECIMAL_GROUP);
                             }
+                            break;
                         }
-                        break;
                     }
                     if (!digit) {
                         if (codePoint == 0x23) {
@@ -1339,109 +1433,60 @@ public class DateTimeUtils implements Serializable {
         return matcher;
     }
 
-    private static MatcherPart generateRegex(char component, Format formatSpec) {
-        MatcherPart matcher;
+    private static MatcherPart generateRegex(char component, final Format formatSpec) {
         final boolean isUpper = formatSpec.case_type == tcase.UPPER;
+        String regex;
         switch (formatSpec.primary) {
-            case LETTERS: {
-                String regex = isUpper ? "[A-Z]+" : "[a-z]+";
-                matcher = new MatcherPart(regex) {
-
-                    public int parse(String value) {
-                        return lettersToDecimal(value, isUpper ? 'A' : 'a');
-                    }
-                };
+            case LETTERS:
+                regex = isUpper ? "[A-Z]+" : "[a-z]+";
                 break;
-            }
-            case ROMAN: {
-                String regex = isUpper ? "[MDCLXVI]+" : "[mdclxvi]+";
-                matcher = new MatcherPart(regex) {
-
-                    public int parse(String value) {
-                        return romanToDecimal(isUpper ? value : value.toUpperCase());
-                    }
-                };
+            case ROMAN:
+                regex = isUpper ? "[MDCLXVI]+" : "[mdclxvi]+";
                 break;
-            }
             case WORDS: {
-                Set<String> words = new HashSet<>();
-                words.addAll(wordValues.keySet());
+                Set<String> words = new HashSet<>(wordValues.keySet());
                 words.add("and");
                 words.add("[\\-, ]");
-                String regex = "(?:" + String.join("|", words.toArray(new String[words.size()])) + ")+";
-                matcher = new MatcherPart(regex) {
-
-                    public int parse(String value) {
-                        return wordsToNumber(value.toLowerCase());
-                    }
-                };
+                regex = "(?:" + String.join("|", words) + ")+";
                 break;
             }
-            case DECIMAL: {
-                String regex = "[0-9]+";
-                switch(component) {
-                  case 'Y': {
-                    regex = "[0-9]{2,4}";
-                    break;
-                  }
-                  case 'M': //
-                  case 'D': //
-                  case 'H': //
-                  case 'h': //
-                  case 'm': //
-                  case 's': {
-                    regex = "[0-9]{1,2}";
-                    break;
-                  }
-                  default: {
-                    break;
-                  }
-                    
+            case DECIMAL:
+                switch (component) {
+                    case 'Y':
+                        regex = "[0-9]{2,4}";
+                        break;
+                    case 'M':
+                    case 'D':
+                    case 'H':
+                    case 'h':
+                    case 'm':
+                    case 's':
+                        regex = "[0-9]{1,2}";
+                        break;
+                    default:
+                        regex = "[0-9]+";
+                        break;
                 }
                 if (formatSpec.ordinal) {
                     regex += "(?:th|st|nd|rd)";
                 }
-                matcher = new MatcherPart(regex) {
-
-                    public int parse(String value) {
-                        String digits = value;
-                        if (formatSpec.ordinal) {
-                            digits = value.substring(0, value.length() - 2);
-                        }
-                        if (formatSpec.regular) {
-                            digits = String.join("", digits.split(","));
-                        } else {
-                            for (GroupingSeparator sep : formatSpec.groupingSeparators) {
-                                digits = String.join("", digits.split(sep.character));
-                            }
-                        }
-                        if (formatSpec.zeroCode != 0x30) {
-                            char[] chars = digits.toCharArray();
-                            for (int i = 0; i < chars.length; i++) {
-                                chars[i] = (char) (chars[i] - formatSpec.zeroCode + 0x30);
-                            }
-                            digits = new String(chars);
-                        }
-                        return Integer.parseInt(digits);
-                    }
-                };
                 break;
-            }
             case SEQUENCE:
-            default: {
-                throw new EvaluateRuntimeException(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED);
-            }
+            default:
+                throw new EvaluateRuntimeException(String.format(Constants.ERR_MSG_SEQUENCE_UNSUPPORTED, formatSpec.token));
         }
-        return matcher;
+        return new MatcherPart(regex) {
+
+            public int parse(String value) {
+                return parseInteger(value, formatSpec).intValue();
+            }
+        };
     }
 
-    private static int lettersToDecimal(String letters, char aChar) {
-        int decimal = 0;
-        int place = 1;
-        char[] chars = letters.toCharArray();
-        for (int i = 0; i < chars.length; i++) {
-            decimal += (chars[chars.length - i - 1] - aChar + 1) * place;
-            place *= 26;
+    private static BigInteger lettersToDecimal(String letters, char aChar) {
+        BigInteger decimal = BigInteger.ZERO;
+        for (int i = 0; i < letters.length(); i++) {
+            decimal = decimal.multiply(TWENTY_SIX).add(BigInteger.valueOf(letters.charAt(i) - aChar + 1));
         }
         return decimal;
     }
