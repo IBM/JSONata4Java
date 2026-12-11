@@ -177,6 +177,8 @@ public class Expressions implements Serializable {
 		JsonNode result = null;
 
 		_eval.setRootContext(rootContext);
+		// limits set earlier (timeboxExpression) apply afresh to this evaluation
+		_eval.startEvaluation();
 
 		try {
 			result = visitInFreshFrame();

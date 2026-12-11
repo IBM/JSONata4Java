@@ -833,6 +833,17 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
         this.currentDepth = caller.currentDepth;
     }
 
+    /**
+     * Starts a new evaluation: the timeout clock and the depth count start again
+     * from zero. Limits set with timeboxExpression are kept, so each evaluation
+     * gets the full time and depth budget rather than what an earlier evaluation
+     * left of it.
+     */
+    public void startEvaluation() {
+        startTime = System.currentTimeMillis();
+        currentDepth = 0;
+    }
+
     public void timeboxExpression(long timeoutMS, int maxDepth) {
         // issue 245 reset startTime for new delay measurement
         startTime = System.currentTimeMillis();
