@@ -116,6 +116,8 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
         "hof-single", // issue #76
         "tail-recursion", // tail-recursion requires lambda issue #70
         "function-signatures", // #77
+        "function-formatInteger", // not implemented (#464)
+        "function-parseInteger", // not implemented (#464)
     });
 
     private static final ObjectMapper _objectMapper = JsonMapper.builder()
@@ -238,6 +240,39 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
             "sequence-of-arrays-3");
         // issue #114
         SKIP_CASES("hof-reduce", "case001");
+        // Cases below come from multi-case test files (arrays of cases), which the
+        // loader used to drop except for the last entry. They fail today; remove each
+        // one as the underlying issue is fixed.
+        // issue #464 null vs. undefined, and arrays from input data, in = / !=
+        SKIP_CASES("comparison-operators", "deep-equals-5", "deep-equals-15");
+        // issue #113 flattening
+        SKIP_CASES("flattening", "array-inputs-1", "array-inputs-2", "array-inputs-3");
+        // issue #113 flattening
+        SKIP_CASES("flattening", "sequence-of-arrays-2");
+        // $distinct of a singleton sequence returns an array instead of the value
+        SKIP_CASES("function-distinct", "distinct-4");
+        // issue #464 escaped ]] in pictures, and [w] / [xNn] week-of-month components
+        SKIP_CASES("function-fromMillis", "formatDateTime-7", "formatDateTime-59", "formatDateTime-60",
+            "formatDateTime-61", "formatDateTime-62", "formatDateTime-63", "formatDateTime-64", "formatDateTime-65");
+        // issue #52 ISO week-numbering year ([X]) is wrong
+        SKIP_CASES("function-fromMillis", "isoWeekDate-0", "isoWeekDate-1", "isoWeekDate-2", "isoWeekDate-3",
+            "isoWeekDate-4", "isoWeekDate-5", "isoWeekDate-6", "isoWeekDate-7", "isoWeekDate-8", "isoWeekDate-9",
+            "isoWeekDate-10", "isoWeekDate-11", "isoWeekDate-12", "isoWeekDate-13", "isoWeekDate-14", "isoWeekDate-15",
+            "isoWeekDate-16", "isoWeekDate-17");
+        // issue #48 @ references
+        SKIP_CASES("joins", "employee-map-reduce-0", "employee-map-reduce-1", "employee-map-reduce-2",
+            "employee-map-reduce-3", "employee-map-reduce-4", "employee-map-reduce-5", "employee-map-reduce-6",
+            "employee-map-reduce-7", "employee-map-reduce-8", "employee-map-reduce-9", "employee-map-reduce-10");
+        // issue #50 # references
+        SKIP_CASES("joins", "index-0", "index-1", "index-2", "index-3", "index-4", "index-5", "index-6", "index-7",
+            "index-8", "index-9", "index-10", "index-11", "index-12", "index-13", "index-14");
+        // issue #48 @ references
+        SKIP_CASES("joins", "library-joins-0", "library-joins-1", "library-joins-2", "library-joins-3",
+            "library-joins-4", "library-joins-5", "library-joins-6", "library-joins-7", "library-joins-8",
+            "library-joins-9");
+        // issue #60 parent-operator (@ references and sequence flattening)
+        SKIP_CASES("parent-operator", "parent-2", "parent-18", "parent-19", "parent-20", "parent-24", "parent-25",
+            "parent-26");
     }
 
     private static void SKIP_CASES(String group, String... casesArray) {
@@ -325,20 +360,18 @@ public class AgnosticTestSuite extends ParentRunner<TestGroup> {
                 FileInputStream stream = new FileInputStream(caseFile);
                 BufferedReader in = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
                 final JsonNode caseJson = om.readTree(in);
-                TestCase testCase = null;
                 if (caseJson.isObject()) {
-                    testCase = new TestCase(group, caseName, caseJson);
+                    group.addTestCase(new TestCase(group, caseName, caseJson));
                 } else if (caseJson.isArray()) {
+                    // every entry of a multi-case file is its own test case
                     int subTestIndex = 0;
                     ArrayNode testCases = (ArrayNode) caseJson;
                     for (JsonNode testCaseJson : testCases) {
-                        testCase = new TestCase(group, caseName + "-" + (subTestIndex++), testCaseJson);
+                        group.addTestCase(new TestCase(group, caseName + "-" + (subTestIndex++), testCaseJson));
                     }
                 } else {
                     throw new RuntimeException("[" + group.getGroupName() + "." + caseName + "] Not a JSON object or array");
                 }
-
-                group.addTestCase(testCase);
             }
         }
         System.out.println("Read " + groupsRead + " groups from " + GROUPS_DIR);
