@@ -50,7 +50,7 @@ public final class JdkRegexPattern implements RegexPattern {
 
     @Override
     public boolean test(String input) {
-        return pattern.matcher(input).find();
+        return pattern.matcher(RegexTimeout.guard(input)).find();
     }
 
     @Override
@@ -58,7 +58,7 @@ public final class JdkRegexPattern implements RegexPattern {
         if (fromIndex < 0 || fromIndex > input.length()) {
             return Optional.empty();
         }
-        Matcher matcher = pattern.matcher(input);
+        Matcher matcher = pattern.matcher(RegexTimeout.guard(input));
         if (!matcher.find(fromIndex)) {
             return Optional.empty();
         }
@@ -68,7 +68,7 @@ public final class JdkRegexPattern implements RegexPattern {
     @Override
     public List<RegexMatch> findAll(String input) {
         List<RegexMatch> matches = new ArrayList<>();
-        Matcher matcher = pattern.matcher(input);
+        Matcher matcher = pattern.matcher(RegexTimeout.guard(input));
         while (matcher.find()) {
             matches.add(toRegexMatch(matcher));
         }
@@ -77,7 +77,7 @@ public final class JdkRegexPattern implements RegexPattern {
 
     @Override
     public String[] split(String input) {
-        return pattern.split(input);
+        return pattern.split(RegexTimeout.guard(input));
     }
 
     private static RegexMatch toRegexMatch(Matcher matcher) {

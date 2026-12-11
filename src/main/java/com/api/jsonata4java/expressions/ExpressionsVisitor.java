@@ -72,6 +72,7 @@ import com.api.jsonata4java.expressions.generated.MappingExpressionParser.SeqCon
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.StringContext;
 import com.api.jsonata4java.expressions.generated.MappingExpressionParser.Var_recallContext;
 import com.api.jsonata4java.expressions.regex.RegexEngine;
+import com.api.jsonata4java.expressions.regex.RegexTimeout;
 import com.api.jsonata4java.expressions.utils.BooleanUtils;
 import com.api.jsonata4java.expressions.utils.Constants;
 import com.api.jsonata4java.expressions.utils.FunctionUtils;
@@ -470,6 +471,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
     private boolean lastStepCons = false;
     private int maxDepth = -1;
     private long maxTime = 0L;
+    private boolean regexDeadlineSet = false;
     private long startTime = System.currentTimeMillis();
     private List<ParseTree> steps = new ArrayList<ParseTree>();
     private ParseTreeProperty<Integer> values = new ParseTreeProperty<Integer>();
@@ -550,7 +552,7 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
             }
         }
         if (maxTime != 0 && (System.currentTimeMillis() - startTime > maxTime)) {
-            throw new EvaluateRuntimeException("Expression evaluation timeout: Check for infinite loop");
+            throw new EvaluateRuntimeException(Constants.ERR_MSG_EVALUATION_TIMEOUT);
         }
     }
 
@@ -858,6 +860,22 @@ public class ExpressionsVisitor extends MappingExpressionBaseVisitor<JsonNode> i
 
     @Override
     public JsonNode visit(ParseTree tree) {
+        if (maxTime != 0L && !regexDeadlineSet) {
+            // outermost step of an evaluation with a timeout: let regex matching
+            // (which can run long within a single step) see the deadline too
+            regexDeadlineSet = true;
+            Long previous = RegexTimeout.setDeadline(startTime + maxTime);
+            try {
+                return visitStep(tree);
+            } finally {
+                RegexTimeout.restoreDeadline(previous);
+                regexDeadlineSet = false;
+            }
+        }
+        return visitStep(tree);
+    }
+
+    private JsonNode visitStep(ParseTree tree) {
         JsonNode result = null;
 
         if (checkRuntime) {
